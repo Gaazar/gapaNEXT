@@ -2,7 +2,7 @@
 # 项目特定的逻辑。
 #
 cmake_minimum_required(VERSION 3.10)
-project("gapaNEXT" VERSION 1.0.0)
+project("gapaNEXT" VERSION 1.1.0)
 
 # 如果支持，请为 MSVC 编译器启用热重载。
 if(POLICY CMP0141)
@@ -14,8 +14,6 @@ endif()
 add_compile_options(/wd4244)
 add_compile_options(/wd4267)
 add_compile_options(/utf-8)
-
-add_compile_definitions(GAPA_VERSION="${PROJECT_VERSION}")
 
 option(GAPA_REPL "Enable repl cli" OFF)
 
@@ -47,6 +45,8 @@ else()
 	)
 	target_link_options(gapaNEXT PRIVATE "/ENTRY:mainCRTStartup")
 endif()
+
+target_compile_definitions(gapaNEXT PRIVATE "GAPA_VERSION=\"${PROJECT_VERSION}\"")
 
 add_custom_target(webui ALL
 	COMMAND npm install

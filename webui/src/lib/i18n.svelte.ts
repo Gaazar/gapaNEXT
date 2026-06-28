@@ -21,6 +21,8 @@ const I18N: Record<string, Record<string, string>> = {
     launch_click_open: '请在对话框中点击"打开"',
     launch_failed: '连接失败。gapaNEXT 是否在运行？',
     launch_retry: '重试',
+    update_available: '发现新版本',
+    update_download: '下载',
   },
   en: {
     display: 'Display', all_displays: 'All Displays', curve_editor: 'Curve Editor', link: 'Link',
@@ -44,6 +46,8 @@ const I18N: Record<string, Record<string, string>> = {
     launch_click_open: 'Click “Open” in the dialog',
     launch_failed: 'Failed to connect. Is gapaNEXT running?',
     launch_retry: 'Retry',
+    update_available: 'Update available',
+    update_download: 'Download',
   },
 };
 

@@ -45,3 +45,12 @@ export interface ApiStatusResponse {
 export interface ApiKeybindingsResponse {
   keybindings?: Keybinding[];
 }
+
+export interface ApiVersionResponse {
+  version?: string;
+}
+
+export interface RemoteVersion {
+  latest: string;
+  url?: string;
+}

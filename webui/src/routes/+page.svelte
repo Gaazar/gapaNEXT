@@ -9,6 +9,7 @@
   import CurveEditor from '$lib/components/CurveEditor.svelte';
   import PreviewPanel from '$lib/components/PreviewPanel.svelte';
   import KeybindingsPanel from '$lib/components/KeybindingsPanel.svelte';
+  import VersionCheck from '$lib/components/VersionCheck.svelte';
 
   onMount(() => {
     refreshDisplays();
@@ -108,6 +109,8 @@
       <div class="status">{t('ready')}</div>
     {/if}
   </div>
+
+  <VersionCheck />
 </div>
 
 <div class="main">

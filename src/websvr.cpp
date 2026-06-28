@@ -535,6 +535,16 @@ void RunWebServer(int port)
                 return j;
             });
 
+    // API: get app version
+    CROW_ROUTE(app, "/api/version")
+    (
+        []()
+        {
+            crow::json::wvalue j;
+            j["version"] = GAPA_VERSION;
+            return j;
+        });
+
     std::cout << "gapaNEXT web server starting on http://localhost:" << port << std::endl;
     std::cout << "Press Ctrl+C to stop." << std::endl;
 

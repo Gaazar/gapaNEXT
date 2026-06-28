@@ -1,6 +1,7 @@
 import type {
   ApiDisplaysResponse, ApiFilesResponse, ApiPresetResponse,
-  ApiStatusResponse, ApiKeybindingsResponse, PresetPoints, Keybinding, Display
+  ApiStatusResponse, ApiKeybindingsResponse, PresetPoints, Keybinding, Display,
+  ApiVersionResponse, RemoteVersion
 } from './types';
 
 async function api<T>(url: string, opts: RequestInit = {}): Promise<T> {
@@ -117,5 +118,24 @@ export async function resumeKeybindings(): Promise<void> {
     await api('/api/keybindings/resume', { method: 'POST' });
   } catch (e) {
     console.error(e);
+  }
+}
+
+export async function fetchLocalVersion(): Promise<string> {
+  try {
+    const data = await api<ApiVersionResponse>('/api/version');
+    return data.version || '0.0.0';
+  } catch (e) {
+    return '0.0.0';
+  }
+}
+
+export async function fetchRemoteVersion(): Promise<RemoteVersion | null> {
+  try {
+    const r = await fetch('https://gapa.50to.me/gapaNEXT/versions.json', { mode: 'cors' });
+    if (!r.ok) return null;
+    return r.json();
+  } catch {
+    return null;
   }
 }
