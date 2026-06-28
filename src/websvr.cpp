@@ -440,6 +440,28 @@ void RunWebServer(int port)
                 return j;
             });
 
+    // API: suspend hotkeys (for shortcut capture in WebUI)
+    CROW_ROUTE(app, "/api/keybindings/suspend")
+        .methods("POST"_method)(
+            [](const crow::request&)
+            {
+                gamma_panel::instance()->suspend_shortkeys();
+                crow::json::wvalue j;
+                j["ok"] = true;
+                return j;
+            });
+
+    // API: resume hotkeys after capture
+    CROW_ROUTE(app, "/api/keybindings/resume")
+        .methods("POST"_method)(
+            [](const crow::request&)
+            {
+                gamma_panel::instance()->apply_shortkeys();
+                crow::json::wvalue j;
+                j["ok"] = true;
+                return j;
+            });
+
     std::cout << "gapaNEXT web server starting on http://localhost:" << port << std::endl;
     std::cout << "Press Ctrl+C to stop." << std::endl;
 

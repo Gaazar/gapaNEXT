@@ -58,5 +58,6 @@ struct gamma_panel
     }
     gamma_ramp current_gamma(int display_idx) const;
     void apply_shortkeys();
+    void suspend_shortkeys();
 };
 

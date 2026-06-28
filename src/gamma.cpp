@@ -391,6 +391,20 @@ void gamma_panel::apply_shortkeys()
         });
 }
 
+void gamma_panel::suspend_shortkeys()
+{
+    if (s_hotkeysRunning)
+    {
+        s_hotkeysRunning = false;
+        if (s_hotkeyThread.joinable())
+        {
+            PostThreadMessage(GetThreadId(s_hotkeyThread.native_handle()), WM_QUIT, 0, 0);
+            s_hotkeyThread.join();
+        }
+        std::cout << "Hotkeys suspended" << std::endl;
+    }
+}
+
 gamma_panel* gamma_panel::instance()
 {
     static gamma_panel inst;

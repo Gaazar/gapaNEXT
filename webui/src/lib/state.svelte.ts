@@ -150,3 +150,11 @@ export async function loadPresetFile(name: string): Promise<boolean> {
 export async function saveKeybindingsToServer() {
   await api.persistKeybindings(store.keybindings);
 }
+
+export async function suspendKeybindings() {
+  await api.suspendKeybindings();
+}
+
+export async function resumeKeybindings() {
+  await api.resumeKeybindings();
+}

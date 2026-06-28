@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '$lib/i18n.svelte';
-  import { store, saveKeybindingsToServer } from '$lib/state.svelte';
+  import { store, saveKeybindingsToServer, suspendKeybindings, resumeKeybindings } from '$lib/state.svelte';
 
   let kbAction = $state('apply_preset');
   let kbPreset = $state('');
@@ -15,6 +15,7 @@
     capturing = true;
     captureMods = [];
     kbKey = t('press_combo');
+    suspendKeybindings();
   }
 
   $effect(() => {
@@ -28,18 +29,28 @@
         kbKey = captureMods.join('+') + '+...';
         return;
       }
-      if (e.key === 'Meta' || e.key === 'Escape') return;
+      if (e.key === 'Meta') return;
+      if (e.key === 'Escape') {
+        capturing = false;
+        resumeKeybindings();
+        return;
+      }
       if (!captureMods.includes(e.key.toLowerCase())) {
         captureMods.push(e.key.toLowerCase());
       }
       kbKey = captureMods.join('+');
       capturing = false;
+      resumeKeybindings();
     }
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   });
 
   function resetForm() {
+    if (capturing) {
+      capturing = false;
+      resumeKeybindings();
+    }
     kbAction = 'apply_preset';
     kbPreset = '';
     kbDisplay = 0;
@@ -58,6 +69,19 @@
     };
     if (kbAction === 'apply_preset' && kbPreset) {
       entry.preset = kbPreset;
+    }
+
+    // Normalize key array for conflict detection
+    const newKey = [...(entry.key as string[])].map(k => k.toLowerCase()).sort().join('+');
+
+    // Remove conflicting entries (skip the one being edited)
+    for (let i = store.keybindings.length - 1; i >= 0; i--) {
+      if (i === editingIdx) continue;
+      const existingKey = [...store.keybindings[i].key].map(k => k.toLowerCase()).sort().join('+');
+      if (existingKey === newKey) {
+        store.keybindings.splice(i, 1);
+        if (editingIdx !== null && i < editingIdx) editingIdx--;
+      }
     }
 
     if (editingIdx !== null) {
@@ -162,6 +186,7 @@
   <input type="text" value={kbKey} readonly
     placeholder="click then press keys"
     onclick={startCapture}
+    onblur={() => { if (capturing) { capturing = false; resumeKeybindings(); } }}
     class:capturing />
   <button class="btn btn-sm btn-save" onclick={submitKeybinding}>
     {editingIdx !== null ? t('save') : '+'}

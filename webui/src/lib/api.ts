@@ -103,3 +103,19 @@ export async function persistKeybindings(keybindings: Keybinding[]): Promise<voi
     console.error(e);
   }
 }
+
+export async function suspendKeybindings(): Promise<void> {
+  try {
+    await api('/api/keybindings/suspend', { method: 'POST' });
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+export async function resumeKeybindings(): Promise<void> {
+  try {
+    await api('/api/keybindings/resume', { method: 'POST' });
+  } catch (e) {
+    console.error(e);
+  }
+}

@@ -141,7 +141,7 @@ input[type=text] { padding: 6px 10px; border-radius: 4px; background: #1a1a2e; c
         </select>
         <select id="kbPreset" style="flex:1;min-width:100px;display:none"><option value="">-- preset --</option></select>
         <select id="kbDisplay" style="flex:1;min-width:100px"><option value="0">All Displays</option></select>
-        <input type="text" id="kbKey" placeholder="click then press keys" readonly style="min-width:100px;width:140px" onclick="captureKey(this)">
+        <input type="text" id="kbKey" placeholder="click then press keys" readonly style="min-width:100px;width:140px" onclick="captureKey(this)" onblur="if(kbCaptureTarget){kbCaptureTarget.style.background='#1a1a2e';kbCaptureTarget=null;api('/api/keybindings/resume',{method:'POST'}).catch(function(){})}">
         <button class="btn btn-sm btn-save" onclick="addKeybinding()">+</button>
       </div>
     </div>
@@ -843,6 +843,7 @@ function captureKey(input) {
   input.style.background = '#e94560';
   kbMods = [];
   kbCaptureTarget = input;
+  api('/api/keybindings/suspend', { method: 'POST' }).catch(function(){});
 }
 
 document.addEventListener('keydown', function(e) {
@@ -855,12 +856,19 @@ document.addEventListener('keydown', function(e) {
     kbCaptureTarget.value = kbMods.join('+') + '+...';
     return;
   }
-  if (e.key === 'Meta' || e.key === 'Escape') return;
+  if (e.key === 'Meta') return;
+  if (e.key === 'Escape') {
+    kbCaptureTarget.style.background = '#1a1a2e';
+    kbCaptureTarget = null;
+    api('/api/keybindings/resume', { method: 'POST' }).catch(function(){});
+    return;
+  }
   if (kbMods.indexOf(e.key.toLowerCase()) < 0)
     kbMods.push(e.key.toLowerCase());
   kbCaptureTarget.value = kbMods.join('+');
   kbCaptureTarget.style.background = '#1a1a2e';
   kbCaptureTarget = null;
+  api('/api/keybindings/resume', { method: 'POST' }).catch(function(){});
 });
 
 async function loadKbDisplays() {
@@ -933,9 +941,19 @@ function addKeybinding() {
   if (act === 'apply_preset' && preset) entry.preset = preset;
   if (act === 'apply_preset' && !preset) return;
   entry.display = [display];
+
+  // Conflict detection: remove existing entries with the same key combo
+  var newKey = entry.key.map(function(k){return k.toLowerCase()}).sort().join('+');
+  for (var i = keybindings.length - 1; i >= 0; i--) {
+    var existingKey = keybindings[i].key.map(function(k){return k.toLowerCase()}).sort().join('+');
+    if (existingKey === newKey) {
+      keybindings.splice(i, 1);
+    }
+  }
+
   keybindings.push(entry);
   document.getElementById('kbKey').value = '';
-  
+
   renderKeybindings();
   saveKeybindings();
 }
