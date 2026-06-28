@@ -9,6 +9,7 @@
 #include <algorithm>
 
 #include "shellapi.h"
+#include "shlobj.h"
 
 namespace fs = std::filesystem;
 
@@ -34,6 +35,8 @@ static std::string GetMimeType(const std::string& path)
         return "text/css";
     if (path.ends_with(".json"))
         return "application/json";
+    if (path.ends_with(".webmanifest"))
+        return "application/manifest+json";
     if (path.ends_with(".svg"))
         return "image/svg+xml";
     if (path.ends_with(".png"))
@@ -109,9 +112,79 @@ static std::optional<gamma_ramp> JsonToRamp(const crow::json::rvalue& j)
 
 // ----- Web server -----
 crow::SimpleApp app;
+
+bool TryLaunchPWA()
+{
+    char programsPath[MAX_PATH];
+    if (SHGetFolderPathA(NULL, CSIDL_PROGRAMS, NULL, 0, programsPath) != S_OK)
+        return false;
+
+    std::error_code ec;
+    std::vector<std::filesystem::path> searchDirs;
+
+    // Gather the Programs root and its immediate subdirs (handles localized "Chrome Apps" etc.)
+    auto base = std::filesystem::path(programsPath);
+    searchDirs.push_back(base);
+    for (auto& entry : std::filesystem::directory_iterator(base, ec))
+    {
+        if (ec)
+        {
+            ec.clear();
+            continue;
+        }
+        if (entry.is_directory())
+            searchDirs.push_back(entry.path());
+    }
+
+    const char* names[] = {"Gamma Pannel NEXT"};
+
+    for (auto& dir : searchDirs)
+    {
+        for (auto& entry : std::filesystem::directory_iterator(dir, ec))
+        {
+            if (ec)
+            {
+                ec.clear();
+                continue;
+            }
+            if (!entry.is_regular_file())
+                continue;
+            auto filename = entry.path().filename().string();
+            if (filename.size() < 4)
+                continue;
+            auto ext = filename.substr(filename.size() - 4);
+            if (ext != ".lnk" && ext != ".LNK")
+                continue;
+            for (auto* name : names)
+            {
+                if (filename.find(name) != std::string::npos)
+                {
+                    std::cout << "Launching PWA: " << entry.path() << std::endl;
+                    SHELLEXECUTEINFOW sei = {sizeof(sei)};
+                    sei.fMask = SEE_MASK_NOCLOSEPROCESS;
+                    sei.lpFile = entry.path().c_str();
+                    sei.nShow = SW_SHOWNORMAL;
+                    if (ShellExecuteExW(&sei))
+                    {
+                        if (sei.hProcess) CloseHandle(sei.hProcess);
+                        return true;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    return false;
+}
+
 void OpenWebUI(int port)
 {
-    if (port == 0) port = app.port();
+    if (port == 0)
+        port = app.port();
+
+    if (TryLaunchPWA())
+        return;
+
     std::string url = "http://localhost:" + std::to_string(port);
     ShellExecuteA(NULL, "open", url.c_str(), NULL, NULL, SW_SHOWNORMAL);
 }
@@ -465,9 +538,5 @@ void RunWebServer(int port)
     std::cout << "gapaNEXT web server starting on http://localhost:" << port << std::endl;
     std::cout << "Press Ctrl+C to stop." << std::endl;
 
-#ifndef GAPA_REPL
-    std::string url = "http://localhost:" + std::to_string(port);
-    ShellExecuteA(NULL, "open", url.c_str(), NULL, NULL, SW_SHOWNORMAL);
-#endif
     app.port(port).multithreaded().run();
 }

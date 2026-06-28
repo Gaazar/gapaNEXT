@@ -50,7 +50,8 @@ endif()
 
 add_custom_target(webui ALL
 	COMMAND npm install
-	COMMAND npm run build
+	COMMAND node scripts/generate-icons.cjs
+		COMMAND npm run build
 	WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/webui
 	COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/webui/build
 		${CMAKE_SOURCE_DIR}/dist
@@ -59,8 +60,16 @@ add_custom_target(webui ALL
 # GDI32: SetDeviceGammaRamp / GetDeviceGammaRamp
 target_link_libraries(gapaNEXT gdi32.lib Crow)
 
-# DPI Per-Monitor V2: 防止系统缩放导致模糊
-target_link_options(gapaNEXT PRIVATE "/MANIFESTINPUT:${CMAKE_SOURCE_DIR}/src/app.manifest")
+# DPI Per-Monitor V2: merge manifest after link (avoids linker flag conflicts)
+find_program(MT_EXE mt.exe)
+if(MT_EXE)
+    add_custom_command(TARGET gapaNEXT POST_BUILD
+        COMMAND "${MT_EXE}" -nologo
+            -manifest "${CMAKE_SOURCE_DIR}/src/app.manifest"
+            "-updateresource:$<TARGET_FILE:gapaNEXT>$<SEMICOLON>#1"
+        COMMENT "Merging DPI manifest..."
+    )
+endif()
 
 # 请求提权（highestAvailable: 有管理员权限时自动提升）
 # target_link_options(gapaNEXT

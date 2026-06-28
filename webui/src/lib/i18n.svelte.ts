@@ -17,6 +17,10 @@ const I18N: Record<string, Record<string, string>> = {
     edit: '编辑', save: '保存', cancel: '取消', actions: '操作',
     action: '动作', details: '详情', hotkey: '快捷键',
     keybinding_admin_hint: '全屏游戏中快捷键无响应请尝试用管理员身份运行本程序',
+    launch_starting: '正在启动服务…',
+    launch_click_open: '请在对话框中点击"打开"',
+    launch_failed: '连接失败。gapaNEXT 是否在运行？',
+    launch_retry: '重试',
   },
   en: {
     display: 'Display', all_displays: 'All Displays', curve_editor: 'Curve Editor', link: 'Link',
@@ -36,6 +40,10 @@ const I18N: Record<string, Record<string, string>> = {
     edit: 'Edit', save: 'Save', cancel: 'Cancel', actions: 'Actions',
     action: 'Action', details: 'Details', hotkey: 'Hotkey',
     keybinding_admin_hint: 'If hotkeys don\'t respond in fullscreen games, try running the program as administrator.',
+    launch_starting: 'Starting server…',
+    launch_click_open: 'Click “Open” in the dialog',
+    launch_failed: 'Failed to connect. Is gapaNEXT running?',
+    launch_retry: 'Retry',
   },
 };
 

@@ -2,6 +2,7 @@
 #include "gamma.h"
 #include "repl.h"
 #include "resource.h"
+#include "websvr.h"
 
 #include <windows.h>
 #include <shellapi.h>
@@ -184,6 +185,7 @@ void ShowContextMenu(HWND hwnd)
 
 void OpenWebUI()
 {
+    if (TryLaunchPWA()) return;
     std::wstring url = L"http://localhost:" + std::to_wstring(s_port);
     ShellExecuteW(NULL, L"open", url.c_str(), NULL, NULL, SW_SHOW);
 }
