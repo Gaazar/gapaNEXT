@@ -17,6 +17,8 @@ export interface Keybinding {
 
 export interface Display {
   name: string;
+  id?: string;
+  serial?: string;
 }
 
 export interface PresetPoints {

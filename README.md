@@ -45,6 +45,17 @@ build\Release\gapaNEXT.exe
 
 Open `http://localhost:9980` in a browser to access the web UI.
 
+## PWA Mode
+
+Disabled by default. Enable with `cmake -DGAPA_PWA=ON` to build the web UI as a PWA: PWA icons are generated and `manifest.json` / `sw.js` are included in `dist/`:
+
+```sh
+cmake --preset x64-release -DGAPA_PWA=ON
+cmake --build build --config Release
+```
+
+With `GAPA_PWA` off (the default), no PWA code is compiled: no manifest, service worker, or icons are generated, and the web UI does not register a service worker.
+
 ## REPL Mode
 
 Enable with `cmake -DGAPA_REPL=ON`. Provides an interactive CLI:

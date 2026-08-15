@@ -243,6 +243,8 @@ void RunWebServer(int port)
                 di["index"] = d.index;
                 di["name"] = d.name;
                 di["deviceName"] = d.deviceName;
+                di["id"] = d.id;
+                di["serial"] = d.serial;
                 list.push_back(std::move(di));
             }
             j["displays"] = std::move(list);

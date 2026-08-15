@@ -137,7 +137,8 @@ static void CmdList()
         for (size_t i = 0; i < displays.size(); i++)
         {
             const auto& d = displays[i];
-            std::cout << "  [" << (i + 1) << "] " << d.name << " (" << d.deviceName << ")" << std::endl;
+            std::cout << "  [" << (i + 1) << "] " << d.name << " (" << d.deviceName << ")"
+                      << (d.serial.empty() ? "" : " [SN " + d.serial + "]") << std::endl;
         }
     }
 

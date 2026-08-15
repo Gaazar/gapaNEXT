@@ -16,6 +16,7 @@ add_compile_options(/wd4267)
 add_compile_options(/utf-8)
 
 option(GAPA_REPL "Enable repl cli" OFF)
+option(GAPA_PWA "Build webui in PWA mode (manifest, service worker, icons)" OFF)
 
 add_subdirectory("asio")
 
@@ -48,13 +49,33 @@ endif()
 
 target_compile_definitions(gapaNEXT PRIVATE "GAPA_VERSION=\"${PROJECT_VERSION}\"")
 
+# webui 构建：默认不带 PWA（manifest / service worker / 图标），
+# GAPA_PWA=ON 时生成 PWA 图标并把 static-pwa 一并拷贝到 dist。
+# 注意：cmake -E env 启动子进程时不解析 .cmd 扩展名，Windows 上必须用 npm.cmd。
+if(WIN32)
+	set(WEBUI_NPM "npm.cmd")
+else()
+	set(WEBUI_NPM "npm")
+endif()
+
+if(GAPA_PWA)
+	set(WEBUI_PWA_ENV "GAPA_PWA=ON")
+	set(WEBUI_PWA_COPY
+		COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/webui/static-pwa
+			${CMAKE_SOURCE_DIR}/dist
+	)
+else()
+	set(WEBUI_PWA_ENV "GAPA_PWA=OFF")
+endif()
+
 add_custom_target(webui ALL
-	COMMAND npm install
-	COMMAND node scripts/generate-icons.cjs
-		COMMAND npm run build
+	COMMAND ${WEBUI_NPM} install
+	COMMAND ${CMAKE_COMMAND} -E env ${WEBUI_PWA_ENV} ${WEBUI_NPM} run build
 	WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/webui
+	COMMAND ${CMAKE_COMMAND} -E rm -rf ${CMAKE_SOURCE_DIR}/dist
 	COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/webui/build
 		${CMAKE_SOURCE_DIR}/dist
+	${WEBUI_PWA_COPY}
 )
 
 # GDI32: SetDeviceGammaRamp / GetDeviceGammaRamp

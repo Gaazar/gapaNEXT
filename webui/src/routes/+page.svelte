@@ -65,7 +65,7 @@
     <select value={store.selectedDisplay} onchange={(e) => store.selectedDisplay = Number(e.currentTarget.value)}>
       <option value={0}>{t('all_displays')}</option>
       {#each store.displays as d, i}
-        <option value={i + 1}>{d.name}</option>
+        <option value={i + 1} title={d.id}>{d.name}{d.serial ? ` (${d.serial})` : ''}</option>
       {/each}
     </select>
   </div>

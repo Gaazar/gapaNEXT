@@ -180,7 +180,7 @@
   <select bind:value={kbDisplay}>
     <option value={0}>{t('all_displays')}</option>
     {#each store.displays as d, i}
-      <option value={i + 1}>{d.name}</option>
+      <option value={i + 1} title={d.id}>{d.name}{d.serial ? ` (${d.serial})` : ''}</option>
     {/each}
   </select>
   <input type="text" value={kbKey} readonly

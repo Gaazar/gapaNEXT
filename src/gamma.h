@@ -32,9 +32,14 @@ struct gamma_desc
 };
 struct display_info
 {
-    int index;
-    std::string name;
-    std::string deviceName;
+    int index;        // stable index: sorted by physical position (left→right, top→bottom)
+    std::string name; // monitor model name (e.g. "DELL U2720Q")
+    std::string deviceName; // GDI device name (e.g. "\\.\DISPLAY1")
+    std::string id;   // unique monitor identifier: PnP instance ID (e.g. "MONITOR\DEL40E8\SN12345\0001")
+    std::string serial; // human-readable serial number extracted from the PnP ID (may be a hash or empty)
+    bool hasPos = false; // internal: whether a physical position was resolved
+    int posX = 0;        // internal: virtual-screen X of the monitor's top-left corner
+    int posY = 0;        // internal: virtual-screen Y of the monitor's top-left corner
 };
 
 struct gamma_panel

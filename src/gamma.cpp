@@ -6,6 +6,8 @@
 #include <fstream>
 #include <thread>
 #include <atomic>
+#include <algorithm>
+#include <cctype>
 
 // ----- Gamma ramp load / save (interleaved RGBRGB... file format) -----
 using namespace std;
@@ -463,30 +465,120 @@ std::vector<std::filesystem::path> gamma_panel::presets() const
     std::sort(presets.begin(), presets.end());
     return presets;
 }
+// Convert a wide string (e.g. MONITORINFOEXW::szDevice) to UTF-8.
+static std::string WideToUtf8(const wchar_t* w)
+{
+    if (!w || !*w)
+        return {};
+    int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr);
+    if (n <= 0)
+        return {};
+    std::string s(n - 1, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w, -1, s.data(), n, nullptr, nullptr);
+    return s;
+}
+
+// Extract the serial segment from a PnP monitor instance ID.
+// Format: MONITOR\<vendor+product>\<serial>\<instance>  (serial may be a hash).
+static std::string ExtractSerial(const std::string& deviceId)
+{
+    auto first = deviceId.find('\\');
+    if (first == std::string::npos)
+        return {};
+    auto second = deviceId.find('\\', first + 1);
+    if (second == std::string::npos)
+        return {};
+    auto third = deviceId.find('\\', second + 1);
+    if (third == std::string::npos)
+        return {};
+    return deviceId.substr(second + 1, third - second - 1);
+}
+
 std::vector<display_info> gamma_panel::displays()
 {
+    // 1) Physical layout of all monitors on the virtual desktop.
+    //    EnumDisplayMonitors reports position; this is independent of the
+    //    EnumDisplayDevices order, which can change whenever the primary
+    //    display is switched.
+    struct layout_t
+    {
+        RECT rc{}; // virtual-screen bounds
+    };
+    std::map<std::string, layout_t> layout; // key: lowercase GDI device name ("\\.\display1")
+
+    EnumDisplayMonitors(
+        nullptr, nullptr,
+        [](HMONITOR hMon, HDC, LPRECT, LPARAM lp) -> BOOL
+        {
+            auto* map = static_cast<std::map<std::string, layout_t>*>(reinterpret_cast<void*>(lp));
+            MONITORINFOEXW mi{};
+            mi.cbSize = sizeof(mi);
+            if (GetMonitorInfoW(hMon, &mi))
+            {
+                layout_t lt;
+                lt.rc = mi.rcMonitor;
+                std::string key = WideToUtf8(mi.szDevice);
+                std::transform(key.begin(), key.end(), key.begin(),
+                               [](unsigned char c) { return (char)std::tolower(c); });
+                (*map)[key] = lt;
+            }
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&layout));
+
+    // 2) Enumerate display devices and collect stable identity + position.
     std::vector<display_info> displays;
 
     DISPLAY_DEVICEA dd = {sizeof(dd)};
-    int devNum = 0;
-    displays_.clear();
-
-    while (EnumDisplayDevicesA(nullptr, devNum, &dd, 0))
+    for (int devNum = 0; EnumDisplayDevicesA(nullptr, devNum, &dd, 0); devNum++, dd = {sizeof(dd)})
     {
-        if (dd.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP)
-        {
-            DISPLAY_DEVICEA monitor = {sizeof(monitor)};
-            EnumDisplayDevicesA(dd.DeviceName, 0, &monitor, 0);
+        if (!(dd.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP))
+            continue;
 
-            display_info di;
-            di.deviceName = dd.DeviceName;
-            di.name = monitor.DeviceString[0] ? monitor.DeviceString : dd.DeviceString;
-            di.index = devNum;
-            displays.push_back(di);
-            displays_[devNum] = dd.DeviceName;
+        DISPLAY_DEVICEA monitor = {sizeof(monitor)};
+        EnumDisplayDevicesA(dd.DeviceName, 0, &monitor, 0);
+
+        display_info di;
+        di.deviceName = dd.DeviceName;
+        di.name = monitor.DeviceString[0] ? monitor.DeviceString : dd.DeviceString;
+        // Unique identifier of the physical monitor (PnP instance ID, contains the
+        // EDID serial when the monitor reports one). Falls back to the GDI name.
+        di.id = monitor.DeviceID[0] ? monitor.DeviceID : dd.DeviceName;
+        di.serial = ExtractSerial(di.id);
+
+        std::string key = dd.DeviceName;
+        std::transform(key.begin(), key.end(), key.begin(),
+                       [](unsigned char c) { return (char)std::tolower(c); });
+        auto it = layout.find(key);
+        if (it != layout.end())
+        {
+            di.hasPos = true;
+            di.posX = it->second.rc.left;
+            di.posY = it->second.rc.top;
         }
-        devNum++;
-        dd = {sizeof(dd)};
+        displays.push_back(std::move(di));
+    }
+
+    // 3) Stable numbering: order by physical position (left→right, top→bottom).
+    //    The numbering therefore does not depend on which monitor is primary;
+    //    devices without a known position keep their enumeration order at the end.
+    std::stable_sort(displays.begin(), displays.end(),
+                     [](const display_info& a, const display_info& b)
+                     {
+                         if (a.hasPos != b.hasPos)
+                             return a.hasPos; // positioned first
+                         if (!a.hasPos)
+                             return false;
+                         if (a.posX != b.posX)
+                             return a.posX < b.posX;
+                         return a.posY < b.posY;
+                     });
+
+    displays_.clear();
+    for (size_t i = 0; i < displays.size(); i++)
+    {
+        displays[i].index = (int)i;
+        displays_[i] = displays[i].deviceName;
     }
     return displays;
 }

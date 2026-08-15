@@ -1,9 +1,15 @@
-// Generate PWA icons from favicon SVG using sharp
+// Generate PWA icons from favicon SVG using sharp.
+// Only runs in PWA mode (GAPA_PWA=ON, set by the GAPA_PWA CMake option).
 const sharp = require('sharp');
 const fs = require('fs');
 const path = require('path');
 
-const staticDir = path.resolve(__dirname, '..', 'static');
+if (process.env.GAPA_PWA !== 'ON') {
+  console.log('Skipping PWA icon generation (GAPA_PWA != ON)');
+  process.exit(0);
+}
+
+const staticDir = path.resolve(__dirname, '..', 'static-pwa');
 const faviconPath = path.resolve(__dirname, '..', 'src/lib/assets/favicon.svg');
 
 async function generateIcon(size) {

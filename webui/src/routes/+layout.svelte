@@ -5,6 +5,8 @@
   import { onMount } from 'svelte';
 
   let { children } = $props();
+  // PWA mode is controlled by the GAPA_PWA CMake option (default OFF)
+  const gapaPwa = import.meta.env.GAPA_PWA === 'ON';
   let loading = $state(true);
   let failed = $state(false);
   let showClickOpen = $state(false);
@@ -14,7 +16,7 @@
   }
 
   onMount(async () => {
-    if ('serviceWorker' in navigator) {
+    if (gapaPwa && 'serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js', { scope: '/' });
     }
 
@@ -55,11 +57,15 @@
   <title>Gamma Pannel NEXT</title>
   <link rel="icon" href={favicon} />
   <meta name="description" content="Per-display gamma ramp calibration and hotkey switcher" />
+  {#if gapaPwa}
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  {/if}
 </svelte:head>
 
 {#if loading}
   <div class="launch-screen">
-    <img src="/icon-192.png" alt="" width="72" height="72" />
+    <img src={favicon} alt="" width="72" height="72" />
     <p class="launch-msg">
       {#if failed}
         {t('launch_failed')}
