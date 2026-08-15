@@ -20,8 +20,6 @@ body {
   padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  overflow-y: auto;
   border-right: 1px solid #1e293b;
 }
 

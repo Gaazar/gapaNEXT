@@ -478,8 +478,93 @@ static std::string WideToUtf8(const wchar_t* w)
     return s;
 }
 
-// Extract the serial segment from a PnP monitor instance ID.
-// Format: MONITOR\<vendor+product>\<serial>\<instance>  (serial may be a hash).
+// Read a REG_BINARY value from HKLM.
+static bool ReadRegBinary(const std::string& path, const std::string& value, std::vector<uint8_t>& out)
+{
+    HKEY key = nullptr;
+    if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, path.c_str(), 0, KEY_READ, &key) != ERROR_SUCCESS)
+        return false;
+    DWORD size = 0;
+    LONG r = RegQueryValueExA(key, value.c_str(), nullptr, nullptr, nullptr, &size);
+    if (r == ERROR_SUCCESS && size > 0)
+    {
+        out.resize(size);
+        r = RegQueryValueExA(key, value.c_str(), nullptr, nullptr, out.data(), &size);
+    }
+    RegCloseKey(key);
+    return r == ERROR_SUCCESS;
+}
+
+// Parse monitor name (0xFC) and serial (0xFF) descriptors from the EDID base block.
+static void ParseEdid(const std::vector<uint8_t>& edid, std::string& name, std::string& serial)
+{
+    if (edid.size() < 128)
+        return;
+    // The base block holds up to 4 display descriptors at these offsets.
+    static const size_t offs[] = {0x36, 0x48, 0x5A, 0x6C};
+    for (size_t off : offs)
+    {
+        if (edid[off] != 0 || edid[off + 1] != 0 || edid[off + 2] != 0)
+            continue;
+        uint8_t tag = edid[off + 3];
+        if (tag != 0xFC && tag != 0xFF)
+            continue;
+        std::string s;
+        for (int i = 0; i < 13; i++)
+        {
+            char c = (char)edid[off + 5 + i];
+            if (c == 0x0A || c == 0x00) // newline / terminator
+                break;
+            s += c;
+        }
+        while (!s.empty() && s.back() == ' ')
+            s.pop_back();
+        if (tag == 0xFC)
+            name = s;
+        else
+            serial = s;
+    }
+}
+
+// Look up the real monitor model name and serial number from the registry EDID.
+// The device interface path (\\.\DISPLAY#<hwid>#<instance>#<guid>) identifies the
+// matching Enum\DISPLAY key, whose "Device Parameters\EDID" value holds the raw EDID.
+static bool ReadMonitorEdid(const std::string& interfacePath, std::string& name, std::string& serial)
+{
+    // Split "\\?\DISPLAY#AUS25A9#5&1a3e7fa5&2&UID4355#{...}" on '#'.
+    std::vector<std::string> segs;
+    size_t pos = 0;
+    while (pos <= interfacePath.size())
+    {
+        size_t hash = interfacePath.find('#', pos);
+        segs.push_back(interfacePath.substr(pos, hash == std::string::npos ? std::string::npos : hash - pos));
+        if (hash == std::string::npos)
+            break;
+        pos = hash + 1;
+    }
+    if (segs.size() < 4 || segs[0] != "\\\\?\\DISPLAY")
+        return false;
+
+    std::vector<uint8_t> edid;
+    bool ok = false;
+    for (const char* root : {"DISPLAY", "MONITOR"})
+    {
+        std::string base = std::string("SYSTEM\\CurrentControlSet\\Enum\\") + root + "\\" + segs[1] + "\\" + segs[2];
+        if (ReadRegBinary(base + "\\Device Parameters", "EDID", edid) || ReadRegBinary(base, "EDID", edid))
+        {
+            ok = true;
+            break;
+        }
+    }
+    if (!ok)
+        return false;
+    ParseEdid(edid, name, serial);
+    return true;
+}
+
+// Extract the serial segment from a PnP monitor instance ID, ignoring fabricated
+// values (class GUIDs / hashes) that do not actually identify the monitor.
+// Format: MONITOR\<vendor+product>\<serial>\<instance>
 static std::string ExtractSerial(const std::string& deviceId)
 {
     auto first = deviceId.find('\\');
@@ -491,7 +576,11 @@ static std::string ExtractSerial(const std::string& deviceId)
     auto third = deviceId.find('\\', second + 1);
     if (third == std::string::npos)
         return {};
-    return deviceId.substr(second + 1, third - second - 1);
+    std::string s = deviceId.substr(second + 1, third - second - 1);
+    // GUID-shaped segments (e.g. "{4d36e96e-...}") are not real serials.
+    if (s.empty() || s[0] == '{' || s.find('-') != std::string::npos)
+        return {};
+    return s;
 }
 
 std::vector<display_info> gamma_panel::displays()
@@ -537,14 +626,29 @@ std::vector<display_info> gamma_panel::displays()
 
         DISPLAY_DEVICEA monitor = {sizeof(monitor)};
         EnumDisplayDevicesA(dd.DeviceName, 0, &monitor, 0);
+        DISPLAY_DEVICEA iface = {sizeof(iface)};
+        EnumDisplayDevicesA(dd.DeviceName, 0, &iface, EDD_GET_DEVICE_INTERFACE_NAME);
 
         display_info di;
         di.deviceName = dd.DeviceName;
-        di.name = monitor.DeviceString[0] ? monitor.DeviceString : dd.DeviceString;
-        // Unique identifier of the physical monitor (PnP instance ID, contains the
-        // EDID serial when the monitor reports one). Falls back to the GDI name.
+        // Unique identifier of the physical monitor (PnP instance ID).
+        // Falls back to the GDI name when unavailable.
         di.id = monitor.DeviceID[0] ? monitor.DeviceID : dd.DeviceName;
         di.serial = ExtractSerial(di.id);
+
+        // Prefer the real model name and serial from the monitor's EDID
+        // (registry) over the driver string, which is often just
+        // "Generic PnP Monitor".
+        std::string edidName, edidSerial;
+        if (ReadMonitorEdid(iface.DeviceID, edidName, edidSerial))
+        {
+            if (!edidName.empty())
+                di.name = edidName;
+            if (!edidSerial.empty())
+                di.serial = edidSerial;
+        }
+        if (di.name.empty())
+            di.name = monitor.DeviceString[0] ? monitor.DeviceString : dd.DeviceString;
 
         std::string key = dd.DeviceName;
         std::transform(key.begin(), key.end(), key.begin(),
