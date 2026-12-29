@@ -1,12 +1,15 @@
 #include "websvr.h"
 #include "crow.h"
 #include "gamma.h"
+#include "foreground.h"
+#include "tray.h"
 
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <optional>
 #include <algorithm>
+#include <mutex>
 
 #include "shellapi.h"
 #include "shlobj.h"
@@ -23,6 +26,37 @@ static std::string ReadFileStr(const std::string& path)
     std::ostringstream ss;
     ss << f.rdbuf();
     return ss.str();
+}
+
+// Both editors share gapa.json. Serialize read/modify/write and publish only
+// complete files so the tray and hotkey threads never read a partial config.
+static bool SaveSection(const char* section, crow::json::wvalue value)
+{
+    static std::mutex mutex;
+    std::lock_guard lock(mutex);
+    crow::json::wvalue config;
+    if (fs::exists("gapa.json"))
+    {
+        auto current = crow::json::load(ReadFileStr("gapa.json"));
+        if (!current || current.t() != crow::json::type::Object)
+            return false;
+        config = crow::json::wvalue(current);
+    }
+    config[section] = std::move(value);
+    std::ofstream file("gapa.json.tmp");
+    file << config.dump(4) << '\n';
+    file.close();
+    return file.good() && MoveFileExW(L"gapa.json.tmp", L"gapa.json", MOVEFILE_REPLACE_EXISTING);
+}
+
+// Window captions and the user's matching rule must not be exposed on the LAN.
+static bool IsLocal(const crow::request& req)
+{
+    const auto& ip = req.remote_ip_address;
+    const auto& host = req.get_header_value("Host");
+    return (ip == "127.0.0.1" || ip == "::1" || ip == "::ffff:127.0.0.1") &&
+           (host == "localhost" || host.starts_with("localhost:") || host == "127.0.0.1" ||
+            host.starts_with("127.0.0.1:") || host == "[::1]" || host.starts_with("[::1]:"));
 }
 
 static std::string GetMimeType(const std::string& path)
@@ -344,7 +378,10 @@ void RunWebServer(int port)
             crow::json::wvalue j;
             std::vector<std::string> files;
             for (auto& p : presets)
-                files.push_back(p.string());
+            {
+                auto name = p.u8string();
+                files.emplace_back(name.begin(), name.end());
+            }
             std::sort(files.begin(), files.end());
             j["files"] = std::move(files);
             return j;
@@ -355,7 +392,7 @@ void RunWebServer(int port)
     (
         [](const std::string& name)
         {
-            gamma_desc desc(fs::current_path().concat("gamma") / name);
+            gamma_desc desc(PresetPath(name));
             gamma_ramp ramp = desc.to_ramp();
             return RampToJson(ramp);
         });
@@ -395,8 +432,7 @@ void RunWebServer(int port)
     (
         [](const std::string& name)
         {
-            fs::path presetPath = fs::current_path() / "gamma" / name;
-            gamma_desc desc(presetPath);
+            gamma_desc desc(PresetPath(name));
             crow::json::wvalue j;
             j["name"] = name;
             const char* keys[] = {"r", "g", "b"};
@@ -456,8 +492,7 @@ void RunWebServer(int port)
                 std::error_code ec;
                 if (!fs::exists(gammaDir))
                     fs::create_directory(gammaDir, ec);
-                fs::path presetPath = gammaDir / name;
-                bool ok = desc.to_file(presetPath.string());
+                bool ok = desc.to_file(PresetPath(name));
                 crow::json::wvalue j;
                 j["ok"] = ok;
                 if (!ok)
@@ -465,23 +500,50 @@ void RunWebServer(int port)
                 return j;
             });
 
+    CROW_ROUTE(app, "/api/windows")
+    ([](const crow::request& req) -> crow::response
+    {
+        if (!IsLocal(req))
+            return crow::response(403);
+        crow::response response(ListWindows());
+        response.set_header("Cache-Control", "no-store");
+        return response;
+    });
+
+    CROW_ROUTE(app, "/api/foreground")
+    ([](const crow::request& req) -> crow::response
+    {
+        if (!IsLocal(req))
+            return crow::response(403);
+        return foreground_rule::load().json();
+    });
+
+    CROW_ROUTE(app, "/api/foreground").methods("POST"_method)(
+        [](const crow::request& req) -> crow::response
+        {
+            if (!IsLocal(req) || !req.get_header_value("Content-Type").starts_with("application/json"))
+                return crow::response(403);
+            auto rule = foreground_rule::parse(crow::json::load(req.body));
+            if (!rule || (rule->enabled && !fs::is_regular_file(PresetPath(rule->preset))))
+                return crow::response(400, R"({"ok":false})");
+            bool ok = SaveSection("foreground", rule->json());
+            if (ok)
+                ReloadForegroundRule();
+            return crow::json::wvalue{{"ok", ok}};
+        });
+
     // API: get keybindings
     CROW_ROUTE(app, "/api/keybindings")
     (
         []()
         {
-            fs::path path = fs::current_path() / "gapa.json";
-            std::string content = ReadFileStr(path.string());
-            if (content.empty())
-            {
-                crow::json::wvalue j;
-                j["keybindings"] = std::vector<crow::json::wvalue>();
-                return j;
-            }
-            auto json = crow::json::load(content);
-            if (!json)
-                return crow::json::wvalue();
-            return crow::json::wvalue(json);
+            auto json = crow::json::load(ReadFileStr("gapa.json"));
+            crow::json::wvalue result;
+            if (json && json.t() == crow::json::type::Object && json.has("keybindings"))
+                result["keybindings"] = crow::json::wvalue(json["keybindings"]);
+            else
+                result["keybindings"] = crow::json::wvalue::list{};
+            return result;
         });
 
     // API: save keybindings
@@ -490,28 +552,19 @@ void RunWebServer(int port)
             [](const crow::request& req)
             {
                 auto body = crow::json::load(req.body);
-                if (!body)
+                if (!body || body.t() != crow::json::type::Object || !body.has("keybindings") ||
+                    body["keybindings"].t() != crow::json::type::List)
                 {
                     crow::json::wvalue e;
                     e["ok"] = false;
                     e["error"] = "invalid json";
                     return e;
                 }
-                fs::path path = fs::current_path() / "gapa.json";
-                std::ofstream f(path);
-                if (!f)
-                {
-                    crow::json::wvalue e;
-                    e["ok"] = false;
-                    e["error"] = "cannot write";
-                    return e;
-                }
-                f << req.body;
+                bool ok = SaveSection("keybindings", crow::json::wvalue(body["keybindings"]));
                 crow::json::wvalue j;
-                j["ok"] = f.good();
-                f.flush();
-                f.close();
-                gamma_panel::instance()->apply_shortkeys();
+                j["ok"] = ok;
+                if (ok)
+                    gamma_panel::instance()->apply_shortkeys();
                 return j;
             });
 

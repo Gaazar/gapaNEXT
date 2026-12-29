@@ -9,6 +9,7 @@
   import CurveEditor from '$lib/components/CurveEditor.svelte';
   import PreviewPanel from '$lib/components/PreviewPanel.svelte';
   import KeybindingsPanel from '$lib/components/KeybindingsPanel.svelte';
+  import ForegroundPanel from '$lib/components/ForegroundPanel.svelte';
   import VersionCheck from '$lib/components/VersionCheck.svelte';
   import { fetchLocalVersion } from '$lib/api';
 
@@ -69,7 +70,7 @@
       <h2>{t('display')}</h2>
       <select value={store.selectedDisplay} onchange={(e) => store.selectedDisplay = Number(e.currentTarget.value)}>
         <option value={0}>{t('all_displays')}</option>
-        {#each store.displays as d, i}
+        {#each store.displays as d, i (i)}
           <option value={i + 1} title={d.id}>{d.name}{d.serial ? ` (${d.serial})` : ''}</option>
         {/each}
       </select>
@@ -89,7 +90,7 @@
         {#if store.presets.length === 0}
           <div style="font-size:11px;color:#666">{t('no_presets')}</div>
         {:else}
-          {#each store.presets as f}
+          {#each store.presets as f (f)}
             <div
               class="file-item"
               class:selected={f === store.selectedPresetFile}
@@ -129,11 +130,16 @@
       <button class="btn btn-sm"
         style={store.activeTab === 'keybindings' ? tabBtnActive : tabBtnInactive}
         onclick={() => store.activeTab = 'keybindings'}>{t('keybindings')}</button>
+      <button class="btn btn-sm"
+        style={store.activeTab === 'foreground' ? tabBtnActive : tabBtnInactive}
+        onclick={() => store.activeTab = 'foreground'}>{t('foreground')}</button>
     </div>
     {#if store.activeTab === 'preview'}
       <PreviewPanel />
-    {:else}
+    {:else if store.activeTab === 'keybindings'}
       <KeybindingsPanel />
+    {:else}
+      <ForegroundPanel />
     {/if}
   </div>
 </div>

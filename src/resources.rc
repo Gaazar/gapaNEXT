@@ -5,8 +5,8 @@ IDI_APPICON  ICON "icon.ico"
 IDI_TRAYICON ICON "tray.ico"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION     1,0,0,0
-PRODUCTVERSION  1,0,0,0
+FILEVERSION     GAPA_VERSION_MAJOR,GAPA_VERSION_MINOR,GAPA_VERSION_PATCH,0
+PRODUCTVERSION  GAPA_VERSION_MAJOR,GAPA_VERSION_MINOR,GAPA_VERSION_PATCH,0
 FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
 FILEFLAGS       0
 FILEOS          VOS_NT_WINDOWS32
@@ -19,12 +19,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "gapaNEXT"
             VALUE "FileDescription",  "gapaNEXT - Screen Gamma & Preset Control Tool"
-            VALUE "FileVersion",      "1.0.0.0"
+            VALUE "FileVersion",      GAPA_VERSION
             VALUE "InternalName",     "gapaNEXT"
             VALUE "LegalCopyright",   "gaazar@qq.com"
             VALUE "OriginalFilename", "gapaNEXT.exe"
             VALUE "ProductName",      "gapaNEXT"
-            VALUE "ProductVersion",   "1.0.0.0"
+            VALUE "ProductVersion",   GAPA_VERSION
         END
     END
     BLOCK "VarFileInfo"

@@ -1,7 +1,7 @@
 import type {
   ApiDisplaysResponse, ApiFilesResponse, ApiPresetResponse,
   ApiStatusResponse, ApiKeybindingsResponse, PresetPoints, Keybinding, Display,
-  ApiVersionResponse, RemoteVersion
+  ApiVersionResponse, RemoteVersion, ForegroundRule, WindowTarget
 } from './types';
 
 async function api<T>(url: string, opts: RequestInit = {}): Promise<T> {
@@ -81,6 +81,22 @@ export async function resetGamma(displayIdx: number): Promise<ApiStatusResponse>
   } catch (e: any) {
     return { ok: false, error: e.message };
   }
+}
+
+export function listWindows() {
+  return api<WindowTarget[]>('/api/windows');
+}
+
+export function fetchForegroundRule() {
+  return api<ForegroundRule>('/api/foreground');
+}
+
+export function saveForegroundRule(rule: ForegroundRule) {
+  return api<ApiStatusResponse>('/api/foreground', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(rule),
+  });
 }
 
 export async function fetchKeybindings(): Promise<Keybinding[]> {

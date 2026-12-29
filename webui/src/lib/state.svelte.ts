@@ -20,7 +20,7 @@ export const store = $state({
   keybindings: [] as Keybinding[],
   presetName: '',
   selectedPresetFile: '',
-  activeTab: 'preview' as 'preview' | 'keybindings',
+  activeTab: 'preview' as 'preview' | 'keybindings' | 'foreground',
   statusMsg: '',
   statusErr: false,
 });
@@ -126,11 +126,8 @@ export async function saveCurrentPreset(): Promise<boolean> {
   let name = store.presetName.trim();
   if (!name) return false;
   if (!name.endsWith('.gmd')) name += '.gmd';
-  const points: Record<string, [number, number][]> = {};
-  ['r', 'g', 'b'].forEach((k, ch) => {
-    points[k] = store.curPoints[ch].map(p => [p.x, p.y]);
-  });
-  const ok = await api.savePreset(name, points);
+  const channel = (ch: number) => store.curPoints[ch].map<[number, number]>(p => [p.x, p.y]);
+  const ok = await api.savePreset(name, { r: channel(0), g: channel(1), b: channel(2) });
   if (ok) {
     store.presetName = '';
     await refreshPresets();

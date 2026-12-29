@@ -9,6 +9,7 @@ Gamma Panel NEXT — a Windows desktop tool to control and fine-tune display gam
 - **Optional REPL CLI** for command-line gamma management
 - **System tray** integration for quick access and background running
 - **Configurable hotkeys** defined in `gapa.json`
+- **Auto Switch** — apply a preset while a matching window is in the foreground and restore the previous gamma on focus loss
 - **Multi-display** support — apply/reset per display independently
 - **Preset files** (`.gmd`) — import, edit, and save gamma curve presets
 
@@ -73,7 +74,7 @@ gapaNEXT> help
 
 ### `gapa.json`
 
-Keyboard shortcuts and actions stored alongside the executable:
+Keyboard shortcuts and the optional foreground rule are stored alongside the executable:
 
 ```json
 {
@@ -81,9 +82,22 @@ Keyboard shortcuts and actions stored alongside the executable:
     { "action": "apply_preset", "key": ["f11"], "display": [0], "preset": "shadowboost.gmd" },
     { "action": "reset_display", "key": ["f10"], "display": [0] },
     { "action": "reset_all",  "key": ["shift", "alt", "f12"] }
-  ]
+  ],
+  "foreground": {
+    "enabled": false,
+    "process": "game.exe",
+    "title": "",
+    "preset": "shadowboost.gmd",
+    "display": 0
+  }
 }
 ```
+
+### Auto Switch
+
+Open **Auto Switch** on localhost, enable the rule, select an open window, choose a saved preset and display, then save. The tray app checks the foreground window every 250 ms, even after the browser closes. `display` is 0 for all displays or a one-based display number.
+
+The executable name must match exactly; the title can be a substring. Matching ignores case. Set either field or both (both must match when specified). For games with changing titles, clear the title to match by executable alone. Switching away, minimizing, closing the window or disabling the rule restores each affected display's previous gamma. A manual gamma change takes precedence until the next activation.
 
 ### Gamma Presets (`.gmd`)
 
@@ -106,4 +120,4 @@ MIT — see [LICENSE.txt](LICENSE.txt)
 
 ## Site
 
-[Gamma Panel NEXT](https://gapa.50to.me)
+[Gamma Panel NEXT](https://gapa.50to.me) · [Changelog](https://gapa.50to.me/#changelog) · [Download for Windows x64](https://gapa.50to.me/gapaNEXT-latest.zip)

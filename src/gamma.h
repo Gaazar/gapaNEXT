@@ -1,11 +1,20 @@
+#pragma once
+
 #include <string>
 #include <vector>
 #include <stdint.h>
 #include <filesystem>
 #include <map>
+#include <mutex>
 #include <complex>
 
 constexpr int GAMMA_RAMP_SIZE = 256;
+
+// Web requests and configuration files use UTF-8, not the Windows ANSI code page.
+inline std::filesystem::path PresetPath(const std::string& name)
+{
+    return std::filesystem::path("gamma") / std::u8string(name.begin(), name.end());
+}
 
 struct gamma_ramp
 {
@@ -28,7 +37,7 @@ struct gamma_desc
     gamma_desc() : r{0, 1}, g{0, 1}, b{0, 1} {};
     gamma_desc(std::filesystem::path path);
     gamma_ramp to_ramp() const;
-    bool to_file(const std::string& path) const;
+    bool to_file(const std::filesystem::path& path) const;
 };
 struct display_info
 {
@@ -47,7 +56,9 @@ struct gamma_panel
 
   private:
     std::filesystem::path current_preset_;
+    mutable std::mutex display_mutex_;
     std::map<int, std::string> displays_;
+    std::map<std::string, gamma_ramp> previous_ramps_;
 
   public:
     static gamma_panel* instance();
@@ -57,6 +68,8 @@ struct gamma_panel
     bool apply_preset(const std::filesystem::path& preset, int display_idx);
     bool apply_ramp(const gamma_ramp& ramp, int display_idx);
     bool reset_display(int display_idx);
+    void apply_foreground(const std::filesystem::path& preset, int display);
+    void restore_foreground();
     std::filesystem::path current_preset() const
     {
         return current_preset_;
@@ -65,4 +78,3 @@ struct gamma_panel
     void apply_shortkeys();
     void suspend_shortkeys();
 };
-

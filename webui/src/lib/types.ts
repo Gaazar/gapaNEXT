@@ -21,6 +21,17 @@ export interface Display {
   serial?: string;
 }
 
+export interface WindowTarget {
+  process: string;
+  title: string;
+}
+
+export interface ForegroundRule extends WindowTarget {
+  enabled: boolean;
+  preset: string;
+  display: number;
+}
+
 export interface PresetPoints {
   r: [number, number][];
   g: [number, number][];

@@ -58,23 +58,29 @@ bool gamma_ramp::to_file(const std::string& path) const
 
 gamma_desc::gamma_desc(std::filesystem::path path)
 {
-    std::ifstream fs(path, std::ios::binary);
+    std::ifstream fs(path, std::ios::binary | std::ios::ate);
     if (!fs)
     {
         std::cerr << "Cannot open preset: " << path << std::endl;
         return;
     }
 
-    auto read_vec = [&fs](std::vector<pioint_t>& v)
+    const auto size = fs.tellg();
+    fs.seekg(0);
+    auto read_vec = [&](std::vector<pioint_t>& v)
     {
         uint32_t count = 0;
-        fs.read((char*)&count, sizeof(count));
+        if (!fs.read((char*)&count, sizeof(count)) || count > (size - fs.tellg()) / (std::streamoff)sizeof(pioint_t))
+            return false;
         v.resize(count);
-        fs.read((char*)v.data(), count * sizeof(pioint_t));
+        return bool(fs.read((char*)v.data(), count * sizeof(pioint_t)));
     };
-    read_vec(r);
-    read_vec(g);
-    read_vec(b);
+    if (!read_vec(r) || !read_vec(g) || !read_vec(b))
+    {
+        r.clear();
+        g.clear();
+        b.clear();
+    }
 }
 
 gamma_ramp gamma_desc::to_ramp() const
@@ -181,7 +187,7 @@ gamma_ramp gamma_desc::to_ramp() const
     return ramp;
 }
 
-bool gamma_desc::to_file(const std::string& path) const
+bool gamma_desc::to_file(const std::filesystem::path& path) const
 {
     std::ofstream fs(path, std::ios::binary);
     if (!fs)
@@ -373,7 +379,7 @@ void gamma_panel::apply_shortkeys()
                     }
                     else if (act.action == "apply_preset")
                     {
-                        auto presetPath = std::filesystem::current_path() / "gamma" / act.preset;
+                        auto presetPath = PresetPath(act.preset);
                         forEachDisplay([&](int idx) { panel->apply_preset(presetPath, idx); });
                     }
                 }
@@ -415,6 +421,7 @@ gamma_panel* gamma_panel::instance()
 
 void gamma_panel::release()
 {
+    instance()->suspend_shortkeys();
     gamma_ramp identity;
     auto& disps = instance()->displays_;
 
@@ -435,17 +442,6 @@ void gamma_panel::release()
         std::cout << "  [" << idx << "] " << name << " ... " << (result ? "OK" : "FAILED") << std::endl;
     }
 
-    if (s_hotkeysRunning)
-    {
-        s_hotkeysRunning = false;
-        std::cout << "unregistering hotkeys... ";
-        if (s_hotkeyThread.joinable())
-        {
-            PostThreadMessage(GetThreadId(s_hotkeyThread.native_handle()), WM_QUIT, 0, 0);
-            s_hotkeyThread.join();
-        }
-        std::cout << "OK" << std::endl;
-    }
     std::cout << "release complete." << std::endl;
 }
 std::vector<std::filesystem::path> gamma_panel::presets() const
@@ -678,6 +674,7 @@ std::vector<display_info> gamma_panel::displays()
                          return a.posY < b.posY;
                      });
 
+    std::lock_guard lock(display_mutex_);
     displays_.clear();
     for (size_t i = 0; i < displays.size(); i++)
     {
@@ -693,12 +690,12 @@ bool gamma_panel::apply_preset(const std::filesystem::path& preset, int display_
 
     return apply_ramp(ramp, display_idx);
 }
-bool gamma_panel::apply_ramp(const gamma_ramp& ramp, int display_idx)
+static bool SetRamp(const std::string& device, const gamma_ramp& ramp)
 {
-    HDC hdc = CreateDCA(displays_.at(display_idx).c_str(), nullptr, nullptr, nullptr);
+    HDC hdc = CreateDCA(device.c_str(), nullptr, nullptr, nullptr);
     if (!hdc)
     {
-        std::cerr << "Error: Cannot access display " << displays_.at(display_idx) << std::endl;
+        std::cerr << "Error: Cannot access display " << device << std::endl;
         return false;
     }
     BOOL result = SetDeviceGammaRamp(hdc, const_cast<LPVOID>(static_cast<LPCVOID>(&ramp)));
@@ -712,18 +709,27 @@ bool gamma_panel::apply_ramp(const gamma_ramp& ramp, int display_idx)
     }
     return true;
 }
+bool gamma_panel::apply_ramp(const gamma_ramp& ramp, int display_idx)
+{
+    std::lock_guard lock(display_mutex_);
+    auto it = displays_.find(display_idx);
+    if (it == displays_.end() || !SetRamp(it->second, ramp))
+        return false;
+    // A manual change (including a hotkey) supersedes this display's temporary preset.
+    previous_ramps_.erase(it->second);
+    return true;
+}
 bool gamma_panel::reset_display(int display_idx)
 {
     gamma_ramp identity;
     return apply_ramp(identity, display_idx);
 }
 
-gamma_ramp gamma_panel::current_gamma(int display_idx) const
+static bool ReadRamp(const std::string& device, gamma_ramp& ramp)
 {
-    gamma_ramp ramp;
-    HDC hdc = CreateDCA(displays_.at(display_idx).c_str(), nullptr, nullptr, nullptr);
+    HDC hdc = CreateDCA(device.c_str(), nullptr, nullptr, nullptr);
     if (!hdc)
-        return ramp;
+        return false;
 
     BOOL ok = GetDeviceGammaRamp(hdc, &ramp);
     DeleteDC(hdc);
@@ -731,5 +737,41 @@ gamma_ramp gamma_panel::current_gamma(int display_idx) const
     {
         std::cerr << "Error: GetDeviceGammaRamp failed" << std::endl;
     }
+    return ok != FALSE;
+}
+
+gamma_ramp gamma_panel::current_gamma(int display_idx) const
+{
+    std::lock_guard lock(display_mutex_);
+    gamma_ramp ramp;
+    auto it = displays_.find(display_idx);
+    if (it != displays_.end())
+        ReadRamp(it->second, ramp);
     return ramp;
+}
+
+void gamma_panel::apply_foreground(const std::filesystem::path& preset, int display)
+{
+    gamma_desc desc(preset);
+    if (desc.r.empty() || desc.g.empty() || desc.b.empty())
+        return;
+    auto ramp = desc.to_ramp();
+    auto targets = displays();
+    std::lock_guard lock(display_mutex_);
+    for (const auto& d : targets)
+    {
+        if (display != 0 && display != d.index + 1)
+            continue;
+        gamma_ramp previous;
+        if (ReadRamp(d.deviceName, previous) && SetRamp(d.deviceName, ramp))
+            previous_ramps_.try_emplace(d.deviceName, std::move(previous));
+    }
+}
+
+void gamma_panel::restore_foreground()
+{
+    std::lock_guard lock(display_mutex_);
+    for (const auto& [device, ramp] : previous_ramps_)
+        SetRamp(device, ramp);
+    previous_ramps_.clear();
 }

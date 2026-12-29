@@ -1,5 +1,6 @@
 #include "tray.h"
 #include "gamma.h"
+#include "foreground.h"
 #include "repl.h"
 #include "resource.h"
 #include "websvr.h"
@@ -20,6 +21,7 @@
 #define IDM_OPEN_WEBUI 5001
 #define IDM_QUIT 5002
 #define WM_TRAYMSG (WM_APP + 1)
+#define WM_RELOAD_FOREGROUND (WM_APP + 2)
 
 namespace
 {
@@ -27,12 +29,42 @@ namespace
 // ---- thread state ----
 std::thread s_thread;
 std::atomic<bool> s_running{false};
-HWND s_hwnd = NULL;
+std::atomic<HWND> s_hwnd{nullptr};
 int s_port = 9980;
 UINT s_taskbarCreated = 0;
 
 // ---- cached state for menu dispatch ----
 std::vector<int> s_displayIndices;
+
+// Only the tray thread changes the active rule and its transition state. A timer
+// also catches title changes within one HWND (e.g. switching browser tabs).
+constexpr UINT_PTR foregroundTimer = 1;
+foreground_rule s_rule;
+bool s_matched = false;
+
+void UpdateForeground()
+{
+    bool matched = s_rule.enabled && s_rule.matches_foreground();
+    if (matched == s_matched)
+        return;
+    s_matched = matched;
+    auto* panel = gamma_panel::instance();
+    if (matched)
+        panel->apply_foreground(PresetPath(s_rule.preset), s_rule.display);
+    else
+        panel->restore_foreground();
+}
+
+void ConfigureForeground(HWND hwnd)
+{
+    KillTimer(hwnd, foregroundTimer);
+    if (s_matched)
+        gamma_panel::instance()->restore_foreground();
+    s_matched = false;
+    s_rule = foreground_rule::load();
+    if (s_rule.enabled && SetTimer(hwnd, foregroundTimer, 250, nullptr))
+        UpdateForeground();
+}
 
 // ---- narrow-to-wide helper ----
 std::wstring ToWide(const std::string& s, UINT cp = CP_ACP)
@@ -195,6 +227,13 @@ LRESULT CALLBACK TrayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     switch (msg)
     {
+    case WM_RELOAD_FOREGROUND:
+        ConfigureForeground(hwnd);
+        return 0;
+    case WM_TIMER:
+        if (wParam == foregroundTimer)
+            UpdateForeground();
+        return 0;
     case WM_TRAYMSG:
         if (lParam == WM_LBUTTONUP || lParam == WM_LBUTTONDBLCLK)
         {
@@ -293,16 +332,25 @@ void RunTrayMenu(int port)
 
             s_hwnd = CreateWindowExW(0, L"gapaNEXT_Tray", L"", 0, 0, 0, 0, 0, NULL, NULL, wc.hInstance, NULL);
             AddTrayIcon(s_hwnd);
+            ConfigureForeground(s_hwnd);
 
             MSG msg;
-            while (GetMessageW(&msg, NULL, 0, 0))
+            while (s_running && GetMessageW(&msg, NULL, 0, 0) > 0)
             {
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
 
-            s_hwnd = NULL;
+            KillTimer(s_hwnd, foregroundTimer);
+            gamma_panel::instance()->restore_foreground();
+            s_hwnd = nullptr;
         });
+}
+
+void ReloadForegroundRule()
+{
+    if (HWND hwnd = s_hwnd.load())
+        PostMessageW(hwnd, WM_RELOAD_FOREGROUND, 0, 0);
 }
 
 void StopTrayMenu()

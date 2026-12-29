@@ -2,7 +2,7 @@
 # 项目特定的逻辑。
 #
 cmake_minimum_required(VERSION 3.10)
-project("gapaNEXT" VERSION 1.1.1)
+project("gapaNEXT" VERSION 1.2.0)
 
 # 如果支持，请为 MSVC 编译器启用热重载。
 if(POLICY CMP0141)
@@ -31,6 +31,8 @@ set(srcs
 	"src/websvr.cpp"
 	"src/gamma.cpp"
 	"src/gamma.h"
+	"src/foreground.cpp"
+	"src/foreground.h"
 	"src/tray.h"
 	"src/tray.cpp"
 	"src/resources.rc"
@@ -48,7 +50,12 @@ else()
 	target_link_options(gapaNEXT PRIVATE "/ENTRY:mainCRTStartup")
 endif()
 
-target_compile_definitions(gapaNEXT PRIVATE "GAPA_VERSION=\"${PROJECT_VERSION}\"")
+target_compile_definitions(gapaNEXT PRIVATE
+	"GAPA_VERSION=\"${PROJECT_VERSION}\""
+	"GAPA_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}"
+	"GAPA_VERSION_MINOR=${PROJECT_VERSION_MINOR}"
+	"GAPA_VERSION_PATCH=${PROJECT_VERSION_PATCH}"
+)
 
 # webui 构建：默认不带 PWA（manifest / service worker / 图标），
 # GAPA_PWA=ON 时生成 PWA 图标并把 static-pwa 一并拷贝到 dist。
