@@ -120,4 +120,4 @@ MIT — see [LICENSE.txt](LICENSE.txt)
 
 ## Site
 
-[Gamma Panel NEXT](https://gapa.50to.me) · [Changelog](https://gapa.50to.me/#changelog) · [Download for Windows x64](https://gapa.50to.me/gapaNEXT-latest.zip)
+[Gamma Panel NEXT](https://gapa.50to.me) · [Changelog](https://gapa.50to.me/#changelog) · [Download 1.2.0 for Windows x64](https://gapa.50to.me/gapaNEXT-1.2.0.zip)
